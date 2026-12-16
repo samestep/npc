@@ -9,15 +9,12 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     str::FromStr,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
 
 use anyhow::{Context, anyhow, bail};
-use aws_config::{BehaviorVersion, Region, retry::RetryConfig, timeout::TimeoutConfig};
+use aws_config::{BehaviorVersion, Region, timeout::TimeoutConfig};
 use aws_sdk_s3 as s3;
 use clap::{Parser, Subcommand};
 use futures::future::try_join_all;
@@ -560,31 +557,25 @@ impl PrefixId {
 struct Remote {
     cache: Cache,
     s3: s3::Client,
-    limiter: Arc<Semaphore>,
+    limiter: Semaphore,
 }
 
 impl Remote {
     async fn new(cache: Cache) -> Self {
-        // `fetch` fans out into a large burst of concurrent S3 requests (one per branch per
-        // release, plus per-commit `get_object` fallbacks). That many simultaneous TLS handshakes
-        // can intermittently blow past the SDK's default 3.1s connect timeout, and a correlated
-        // burst of such timeouts also drains the standard retry quota so retries stop kicking in.
-        // Be more patient than the defaults to keep `fetch` reliable under that load. See
-        // <https://github.com/samestep/npc/issues/45>.
+        // Allow slow TLS handshakes more than the SDK's default 3.1s. Leave retries to the
+        // SDK so it honors the user's environment and AWS profile.
         let timeout = TimeoutConfig::builder()
             .connect_timeout(Duration::from_secs(15))
             .build();
-        let retry = RetryConfig::standard().with_max_attempts(6);
         // We use `no_credentials` to avoid authenticating because it's a public bucket.
         let config = aws_config::defaults(BehaviorVersion::latest())
             .no_credentials()
             .region(REGION)
             .timeout_config(timeout)
-            .retry_config(retry)
             .load()
             .await;
         let s3 = s3::Client::new(&config);
-        let limiter = Arc::new(Semaphore::new(MAX_CONCURRENT_REQUESTS));
+        let limiter = Semaphore::new(MAX_CONCURRENT_REQUESTS);
         Self { cache, s3, limiter }
     }
 

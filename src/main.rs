@@ -44,7 +44,7 @@ const BUCKET: &str = "nix-releases";
 // a hundred simultaneous requests at S3. That thundering herd of concurrent TLS handshakes is what
 // intermittently trips connect timeouts (see <https://github.com/samestep/npc/issues/45>), so we
 // bound the number of S3 requests we keep in flight at any given moment.
-const MAX_CONCURRENT_REQUESTS: usize = 16;
+const MAX_CONCURRENT_REQUESTS: usize = 32;
 
 // We must specify the same region as the bucket or it responds with a `PermanentRedirect` error.
 // This command can be used to check: `curl --head https://nix-releases.s3.amazonaws.com/`

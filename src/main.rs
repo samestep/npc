@@ -166,9 +166,23 @@ enum Branch {
     NixpkgsUnstable,
     NixosUnstableSmall,
     NixosUnstable,
-    NixpkgsStableDarwin(Release),
+    NixpkgsStable(Release),
     NixosStableSmall(Release),
     NixosStable(Release),
+}
+
+impl Branch {
+    fn suffix(self) -> &'static str {
+        // https://github.com/NixOS/nixpkgs/pull/599587
+        let first_nixpkgs_stable = Release {
+            year: 26,
+            month: 11,
+        };
+        match self {
+            Branch::NixpkgsStable(release) if release < first_nixpkgs_stable => "-darwin",
+            _ => "",
+        }
+    }
 }
 
 impl fmt::Display for Branch {
@@ -178,7 +192,7 @@ impl fmt::Display for Branch {
             Branch::NixpkgsUnstable => f.pad("nixpkgs-unstable"),
             Branch::NixosUnstableSmall => f.pad("nixos-unstable-small"),
             Branch::NixosUnstable => f.pad("nixos-unstable"),
-            Branch::NixpkgsStableDarwin(release) => f.pad(&format!("nixpkgs-{release}-darwin")),
+            Branch::NixpkgsStable(release) => f.pad(&format!("nixpkgs-{release}{}", self.suffix())),
             Branch::NixosStableSmall(release) => f.pad(&format!("nixos-{release}-small")),
             Branch::NixosStable(release) => f.pad(&format!("nixos-{release}")),
         }
@@ -209,7 +223,9 @@ impl FromStr for Branch {
         } else if s == "nixos-unstable" {
             Ok(Branch::NixosUnstable)
         } else if let Some(release) = stable_branch(r"^nixpkgs-(.*)-darwin$", s) {
-            Ok(Branch::NixpkgsStableDarwin(release?))
+            Ok(Branch::NixpkgsStable(release?)) // https://github.com/NixOS/nixpkgs/pull/599587
+        } else if let Some(release) = stable_branch(r"^nixpkgs-(.*)$", s) {
+            Ok(Branch::NixpkgsStable(release?))
         } else if let Some(release) = stable_branch(r"^nixos-(.*)-small$", s) {
             Ok(Branch::NixosStableSmall(release?))
         } else if let Some(release) = stable_branch(r"^nixos-(.*)$", s) {
@@ -256,7 +272,7 @@ impl Branch {
         ];
         for &release in releases.iter().rev() {
             branches.extend_from_slice(&[
-                Branch::NixpkgsStableDarwin(release),
+                Branch::NixpkgsStable(release),
                 Branch::NixosStableSmall(release),
                 Branch::NixosStable(release),
             ]);
@@ -268,7 +284,7 @@ impl Branch {
         match self {
             Self::Master => &[],
             Self::NixpkgsUnstable | Self::NixosUnstableSmall | Self::NixosUnstable => releases,
-            Self::NixpkgsStableDarwin(release)
+            Self::NixpkgsStable(release)
             | Self::NixosStableSmall(release)
             | Self::NixosStable(release) => {
                 let Some(i) = releases.iter().position(|&item| item == release) else {
@@ -285,9 +301,9 @@ impl Branch {
             Self::NixpkgsUnstable => format!("nixpkgs/nixpkgs-{release}pre"),
             Self::NixosUnstableSmall => format!("nixos/unstable-small/nixos-{release}pre"),
             Self::NixosUnstable => format!("nixos/unstable/nixos-{release}pre"),
-            Self::NixpkgsStableDarwin(actual) => {
+            Self::NixpkgsStable(actual) => {
                 assert_eq!(release, actual);
-                format!("nixpkgs/{release}-darwin/")
+                format!("nixpkgs/{release}{}/", self.suffix())
             }
             Self::NixosStableSmall(actual) => {
                 assert_eq!(release, actual);
